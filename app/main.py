@@ -1,7 +1,8 @@
 """Essensplaner – FastAPI-App."""
+import asyncio
 import json
-from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from contextlib import asynccontextmanager, suppress
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -10,16 +11,32 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import llm, logic
+from . import llm, logic, offers
 from .db import get_db, init_db
 
 BASE = Path(__file__).resolve().parent
 CATEGORIES = ["Suppe", "Eintopf", "Curry", "Pfanne", "Ofen", "Reis", "Nudeln", "Ei", "Hauptgericht"]
 
+async def _offer_loop():
+    """Holt die Angebote beim Start und danach alle paar Stunden (neu geladen wird höchstens zweimal am Tag)."""
+    while True:
+        with suppress(Exception):
+            await asyncio.to_thread(offers.refresh)
+        await asyncio.sleep(3 * 3600)
+
+
 @asynccontextmanager
 async def lifespan(_app):
     init_db()
+    task = asyncio.create_task(_offer_loop()) if offers.enabled() and not _testing() else None
     yield
+    if task:
+        task.cancel()
+
+
+def _testing() -> bool:
+    import sys
+    return "pytest" in sys.modules
 
 
 app = FastAPI(title="Essensplaner", docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -28,6 +45,7 @@ templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.globals.update(
     LEVEL_LABELS=logic.LEVEL_LABELS, SEASONS=logic.SEASONS, THERMALS=logic.THERMALS,
     CATEGORIES=CATEGORIES, llm_enabled=llm.enabled, split_list=logic.split_list,
+    offers_enabled=offers.enabled, offers_url=offers.page_url,
 )
 
 
@@ -80,12 +98,19 @@ def plan(request: Request):
             "FROM plan_entries p LEFT JOIN recipes r ON r.id = p.recipe_id "
             "WHERE p.day BETWEEN ? AND ? ORDER BY p.day", (today.isoformat(), end.isoformat())
         ).fetchall()
+        all_recipes = db.execute("SELECT * FROM recipes").fetchall()
+    offer_state = offers.current(today)
+    usable = offers.usable_offers(offer_state.get("offers", []), exclusions)
+    patterns = offers.offer_patterns(usable)
     days = []
     for row in rows:
         d = date.fromisoformat(row["day"])
         hits = logic.check_recipe(row, exclusions) if row["recipe_id"] else []
-        days.append({"e": row, "date": d, "label": logic.day_label(d, today), "hits": hits})
-    return render(request, "plan.html", days=days, season=logic.season_of(today), today=today)
+        on_offer = offers.offers_for_lines(row["ingredients"].splitlines(), patterns) if row["recipe_id"] else []
+        days.append({"e": row, "date": d, "label": logic.day_label(d, today), "hits": hits, "offers": on_offer})
+    offer_matches = offers.match_recipes(usable, all_recipes, exclusions)
+    return render(request, "plan.html", days=days, season=logic.season_of(today), today=today,
+                  offer_matches=offer_matches)
 
 
 def _entry_action(entry_id: int, fn) -> RedirectResponse:
@@ -254,7 +279,15 @@ def recipe_create(
             """INSERT INTO recipes (name, description, ingredients, steps, category, thermal, seasons, tags,
                servings, minutes, in_rotation) VALUES (?,?,?,?,?,?,?,?,?,?,?)""", vals)
         rid = cur.lastrowid
-    return redirect(f"/rezepte/{rid}", "Rezept gespeichert.")
+        hits = logic.check_text(vals[2].splitlines(), logic.load_exclusions(db))
+    return redirect(f"/rezepte/{rid}", _saved_msg("Rezept gespeichert.", hits))
+
+
+def _saved_msg(msg: str, hits) -> str:
+    blocking = [h.name for h in hits if h.level != "warnung"]
+    if blocking:
+        msg += " Achtung, noch enthalten: " + ", ".join(blocking) + "."
+    return msg
 
 
 def _get_recipe(db, rid: int):
@@ -292,7 +325,8 @@ def recipe_update(
     with get_db() as db:
         db.execute("""UPDATE recipes SET name=?, description=?, ingredients=?, steps=?, category=?, thermal=?,
                       seasons=?, tags=?, servings=?, minutes=?, in_rotation=? WHERE id=?""", (*vals, rid))
-    return redirect(f"/rezepte/{rid}", "Änderungen gespeichert.")
+        hits = logic.check_text(vals[2].splitlines(), logic.load_exclusions(db))
+    return redirect(f"/rezepte/{rid}", _saved_msg("Änderungen gespeichert.", hits))
 
 
 @app.post("/rezepte/{rid}/loeschen")
@@ -334,7 +368,9 @@ def recipe_schedule(rid: int, day: str = Form(...)):
 # ------------------------------------------------------------------ Einkaufsliste
 
 def _shopping_items(db):
-    return db.execute("SELECT * FROM shopping_items ORDER BY checked, id").fetchall()
+    rows = db.execute("SELECT * FROM shopping_items ORDER BY checked, id").fetchall()
+    patterns = offers.offer_patterns(offers.usable_offers(offers.current().get("offers", []), logic.load_exclusions(db)))
+    return [{**dict(r), "offers": offers.offers_for_lines([r["text"]], patterns)} for r in rows]
 
 
 @app.get("/einkauf", response_class=HTMLResponse)
@@ -427,11 +463,59 @@ def exclusion_delete(ex_id: int):
     return redirect("/ausschluss", "Eintrag entfernt.")
 
 
+# ------------------------------------------------------------------ Angebote
+
+@app.get("/angebote", response_class=HTMLResponse)
+def offers_page(request: Request):
+    today = date.today()
+    state = offers.current(today)
+    with get_db() as db:
+        exclusions = logic.load_exclusions(db)
+        recipes_all = db.execute("SELECT * FROM recipes").fetchall()
+    usable = offers.usable_offers(state.get("offers", []), exclusions)
+    matches = offers.match_recipes(usable, recipes_all, exclusions)
+    matched_titles = {m.offer["title"] for m in matches}
+    produce = [o for o in usable if o["group"].lower().startswith("obst") and o["title"] not in matched_titles]
+    fetched = state.get("fetched_at")
+    return render(request, "offers.html", matches=matches, produce=produce, state=state,
+                  fetched=datetime.fromisoformat(fetched) if fetched else None, total=len(state.get("offers", [])))
+
+
+@app.post("/angebote/aktualisieren")
+async def offers_refresh():
+    state = await asyncio.to_thread(offers.refresh, True)
+    if state.get("error") and state.get("error_at", "") >= state.get("fetched_at", ""):
+        return redirect("/angebote", "Die Angebote konnten gerade nicht geladen werden. Es wird der letzte Stand gezeigt.")
+    return redirect("/angebote", "Angebote aktualisiert.")
+
+
+# ------------------------------------------------------------------ Was habe ich da?
+
+@app.get("/vorrat", response_class=HTMLResponse)
+def pantry_page(request: Request, z: str = ""):
+    terms = logic.parse_pantry(z)
+    matches = []
+    if terms:
+        with get_db() as db:
+            exclusions = logic.load_exclusions(db)
+            recipes_all = db.execute("SELECT * FROM recipes").fetchall()
+        matches = logic.match_pantry(recipes_all, terms, exclusions)[:30]
+    return render(request, "pantry.html", z=z, terms=terms, matches=matches)
+
+
 # ------------------------------------------------------------------ KI
 
 @app.get("/ki", response_class=HTMLResponse)
 def ki_page(request: Request):
     return render(request, "ki.html", season=logic.season_of(date.today()))
+
+
+@app.post("/vorrat/ki", response_class=HTMLResponse)
+def pantry_ki(request: Request, z: str = Form("")):
+    terms = logic.parse_pantry(z)
+    wish = ("Ich habe diese Zutaten da: " + ", ".join(terms) + ". Schlag Gerichte vor, die vor allem diese "
+            "Zutaten verwenden und möglichst wenig Zusätzliches brauchen.") if terms else ""
+    return ki_ideas(request, wish)
 
 
 @app.post("/ki/ideen", response_class=HTMLResponse)
@@ -445,7 +529,7 @@ def ki_ideas(request: Request, wish: str = Form("")):
         error = str(exc)
     items = []
     for idea in ideas:
-        hits = logic.check_text([idea["name"]] + idea["ingredients"], exclusions)
+        hits = logic.check_text(idea["ingredients"], exclusions)
         items.append({"r": idea, "hits": hits, "json": json.dumps(idea, ensure_ascii=False)})
     return render(request, "ki_ideas.html", items=items, error=error, wish=wish)
 
@@ -456,7 +540,10 @@ def ki_take(request: Request, data: str = Form(...)):
         r = json.loads(data)
     except json.JSONDecodeError:
         return redirect("/ki", "Vorschlag konnte nicht gelesen werden.")
-    return render(request, "recipe_form.html", **_form_ctx(r, "/rezepte", "Vorschlag prüfen und speichern"))
+    with get_db() as db:
+        exclusions = logic.load_exclusions(db)
+    return render(request, "recipe_form.html", **_form_ctx(r, "/rezepte", "Vorschlag prüfen und speichern"),
+                  hits=logic.check_text(r.get("ingredients") or [], exclusions))
 
 
 @app.post("/ki/import", response_class=HTMLResponse)
@@ -470,7 +557,8 @@ def ki_import(request: Request, text: str = Form(""), url: str = Form("")):
         r = llm.recipe_from_text(source, exclusions)
     except llm.LLMError as exc:
         return render(request, "ki.html", season=logic.season_of(date.today()), error=str(exc), text=text, url=url)
-    return render(request, "recipe_form.html", **_form_ctx(r, "/rezepte", "Importiertes Rezept prüfen"))
+    return render(request, "recipe_form.html", **_form_ctx(r, "/rezepte", "Importiertes Rezept prüfen"),
+                  hits=logic.check_text(r["ingredients"], exclusions))
 
 
 @app.post("/rezepte/{rid}/anpassen", response_class=HTMLResponse)
@@ -487,5 +575,10 @@ def recipe_adapt(request: Request, rid: int):
         new = llm.adapt_recipe(data, [f"{h.name} ({h.line})" for h in hits], exclusions)
     except llm.LLMError as exc:
         return redirect(f"/rezepte/{rid}", str(exc))
-    new["name"] = new["name"] if new["name"] != r["name"] else r["name"] + " (angepasst)"
-    return render(request, "recipe_form.html", **_form_ctx(new, "/rezepte", "Angepasste Version prüfen"))
+    # Die angepasste Version ersetzt das bestehende Rezept (vorher wurde eine Kopie angelegt und das
+    # Original mit den Tabu-Zutaten blieb in der Liste). Felder, die die KI nicht liefert, bleiben erhalten.
+    merged = dict(r)
+    merged.update({k: v for k, v in new.items() if v not in ("", [], None)})
+    merged["id"] = rid
+    return render(request, "recipe_form.html", **_form_ctx(merged, f"/rezepte/{rid}", "Angepasste Version prüfen"),
+                  hits=logic.check_text(new["ingredients"], exclusions), adapted=True)

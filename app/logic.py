@@ -5,7 +5,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-LEVEL_LABELS = {"verboten": "Tabu", "warnung": "Nur zur Not", "mag_nicht": "Mag sie nicht"}
+LEVEL_LABELS = {"verboten": "Tabu", "warnung": "Nur zur Not", "mag_nicht": "Mag keiner"}
 SEASONS = ["frühling", "sommer", "herbst", "winter"]
 THERMALS = ["warm", "neutral", "kühl"]
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -53,7 +53,9 @@ def check_text(lines: list[str], exclusions) -> list[Hit]:
 
 
 def recipe_lines(recipe) -> list[str]:
-    return [recipe["name"]] + (recipe["ingredients"] or "").splitlines()
+    """Geprüft werden nur die Zutaten. Der Name allein (z. B. „Spaghetti-Pfanne“ mit Dinkelspaghetti)
+    soll kein Rezept sperren, sonst bleibt eine angepasste Version trotzdem markiert."""
+    return (recipe["ingredients"] or "").splitlines()
 
 
 def check_recipe(recipe, exclusions) -> list[Hit]:
@@ -231,3 +233,100 @@ def shopping_from_plan(db, start: date, days: int) -> int:
             existing.add(line.lower())
             added += 1
     return added
+
+
+# ---------------------------------------------------------------- Was habe ich da?
+
+UNITS = (r"g|kg|mg|ml|l|cl|dl|el|tl|msp|prise|prisen|stück|stk|bund|dose|dosen|glas|gläser|zehe|zehen|"
+         r"handvoll|becher|pck|päckchen|packung|scheibe|scheiben|cm|etwas|evtl|ca|kleine|kleiner|kleines|"
+         r"große|großer|großes|mittelgroße|mittelgroßer|halbe|halber|knolle|kopf|stange|stangen|zweig|zweige|"
+         r"blatt|blätter|tasse|tassen|schuss|spritzer|n\.?\s?b\.?")
+_QTY_RE = re.compile(rf"^\s*(?:(?:[\d½¼¾⅓⅔.,/–-]+|ein|eine|einen|zwei|drei|vier)\s*)*(?:(?:{UNITS})\b\.?\s*)*", re.I)
+
+# Grundzutaten, die man meist im Haus hat: zählen bei „Was habe ich da?“ nicht als fehlend
+PANTRY_STAPLES = [
+    "salz", "pfeffer", "wasser", "öl", "olivenöl", "rapsöl", "sonnenblumenöl", "kokosöl", "sesamöl", "ghee",
+    "essig", "balsamico", "gemüsebrühe", "brühe", "muskat", "kurkuma", "kreuzkümmel", "kumin", "koriandersamen",
+    "paprikapulver", "currypulver", "curry", "garam masala", "zimt", "chili", "chiliflocken", "cayenne",
+    "lorbeer", "nelke", "kardamom", "piment", "senfsaat", "senfkörner", "majoran", "thymian", "oregano",
+    "rosmarin", "kräuter der provence", "getrocknete kräuter", "italienische kräuter", "gewürz", "ras el hanout",
+    "fenchelsamen", "kümmel", "vanille", "zwiebel", "zwiebeln", "knoblauch", "knoblauchzehe", "knoblauchzehen", "backpulver", "natron", "honig", "senf", "tomatenmark", "zitronensaft",
+]
+
+
+def ingredient_name(line: str) -> str:
+    """„2 EL Olivenöl (nativ)“ → „Olivenöl“."""
+    text = re.sub(r"\(.*?\)", "", line)
+    text = _QTY_RE.sub("", text, count=1)
+    text = re.sub(r",.*$", "", text)
+    text = re.sub(r"\s+(als beilage|zum servieren|zum bestreuen|nach geschmack|nach belieben|zum garnieren)\b.*$", "", text, flags=re.I)
+    text = text.strip(" .-")
+    return text or line.strip()
+
+
+def is_pantry_staple(line: str) -> bool:
+    name = ingredient_name(line).lower()
+    if is_staple(line) or not name:
+        return True
+    return any(re.search(rf"(?:^|\s|-){re.escape(s)}(?:$|\s|,)", name) or name.endswith(s) for s in PANTRY_STAPLES)
+
+
+def parse_pantry(text: str) -> list[str]:
+    """Zutaten mit Komma, Zeilenumbruch oder (wenn kein Komma vorkommt) Leerzeichen getrennt."""
+    text = (text or "").strip().lower()
+    if not text:
+        return []
+    parts = re.split(r"[,;\n]+", text) if re.search(r"[,;\n]", text) else text.split()
+    seen, terms = set(), []
+    for p in parts:
+        p = re.sub(r"\s+", " ", p).strip(" .")
+        if len(p) >= 2 and p not in seen and p not in ("und", "oder"):
+            seen.add(p)
+            terms.append(p)
+    return terms
+
+
+def _term_pattern(term: str) -> re.Pattern:
+    words = [w for w in term.split() if len(w) >= 2]
+    stems = []
+    for w in words:
+        for suffix in ("en", "n", "e", "s"):
+            if len(w) > 4 and w.endswith(suffix):
+                w = w[: -len(suffix)]
+                break
+        stems.append(re.escape(w))
+    # alle Wörter eines Begriffs („rote linsen“) müssen vorkommen, jeweils als Wortanfang oder Wortende
+    return re.compile("".join(rf"(?=.*(?:\b{s}|{s}(?:e|en|n|s|es|er)?\b))" for s in stems), re.I)
+
+
+@dataclass
+class PantryMatch:
+    recipe: sqlite3.Row
+    have: list[str]       # Zutatenzeilen, die passen
+    missing: list[str]    # fehlende Zutaten (ohne Grundzutaten)
+    hits: list[Hit]
+    terms: int = 0        # wie viele der eingegebenen Zutaten verwendet werden
+
+    @property
+    def score(self) -> tuple:
+        return (-self.terms, len(self.missing), self.recipe["name"].lower())
+
+
+def match_pantry(recipes, terms: list[str], exclusions) -> list[PantryMatch]:
+    patterns = [_term_pattern(t) for t in terms]
+    matches = []
+    for r in recipes:
+        have, missing, used = [], [], set()
+        for line in (r["ingredients"] or "").splitlines():
+            if not line.strip():
+                continue
+            found = {i for i, p in enumerate(patterns) if p.search(line)}
+            if found:
+                used |= found
+                have.append(ingredient_name(line))
+            elif not is_pantry_staple(line) and "optional" not in line.lower():
+                missing.append(ingredient_name(line))
+        if have:
+            matches.append(PantryMatch(r, have, missing, check_recipe(r, exclusions), len(used)))
+    matches.sort(key=lambda m: (is_blocked(m.hits),) + m.score)
+    return matches

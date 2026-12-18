@@ -1,5 +1,5 @@
 // Minimaler Service Worker: immer zuerst das Netz, bei fehlender Verbindung die letzte Version.
-const CACHE = 'essensplaner-v1';
+const CACHE = 'essensplaner-v2';
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Ausschlussliste</h1>
-<p class="muted">Jedes Rezept wird gegen diese Liste geprüft. „Tabu“ und „Mag sie nicht“ kommen nicht in den automatischen Plan, „Nur zur Not“ zeigt nur einen Hinweis.</p>
+<p class="muted">Jedes Rezept wird gegen diese Liste geprüft. „Tabu“ und „Mag keiner“ kommen nicht in den automatischen Plan, „Nur zur Not“ zeigt nur einen Hinweis.</p>
 {% for ex in exclusions %}
 <details class="card ex">
   <summary>

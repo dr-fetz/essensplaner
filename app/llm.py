@@ -33,7 +33,7 @@ def diet_rules(exclusions) -> str:
     lines = ["Vegetarische Küche für 3 Portionen, deutschsprachig, alltagstauglich."]
     for ex in exclusions:
         kind = {"verboten": "NIEMALS verwenden", "warnung": "möglichst vermeiden",
-                "mag_nicht": "nicht verwenden (mag sie nicht)"}.get(ex["level"], "vermeiden")
+                "mag_nicht": "nicht verwenden (mag keiner)"}.get(ex["level"], "vermeiden")
         extra = f" (erlaubt: {ex['exceptions']})" if ex["exceptions"] else ""
         note = f" Hinweis: {ex['note']}" if ex["note"] else ""
         lines.append(f"- {ex['name']}: {kind}. Stichworte: {ex['keywords']}{extra}.{note}")
@@ -115,7 +115,8 @@ def ideas(wish: str, exclusions, season: str, count: int = 3) -> list[dict]:
 def adapt_recipe(recipe: dict, problems: list[str], exclusions) -> dict:
     system = (f"Du passt Rezepte an. Regeln:\n{diet_rules(exclusions)}\n"
               f"Antworte NUR mit dem angepassten Rezept als JSON nach diesem Schema: {RECIPE_SCHEMA}")
-    user = ("Ersetze die problematischen Zutaten durch passende Alternativen und passe die Schritte an.\n"
+    user = ("Ersetze die problematischen Zutaten durch passende Alternativen und passe die Schritte an. "
+            "Wenn der Name eine ersetzte Zutat nennt, passe auch den Namen an.\n"
             f"Probleme: {', '.join(problems)}\nRezept:\n{json.dumps(recipe, ensure_ascii=False)}")
     return _normalize(_parse_json(_chat(system, user)))
 

@@ -4,7 +4,7 @@
     <form method="post" action="/einkauf/{{ i.id }}/abhaken" hx-post="/einkauf/{{ i.id }}/abhaken" hx-target="#shopping" hx-swap="innerHTML">
       <button class="shop-item">
         <span class="box">{% if i.checked %}✓{% endif %}</span>
-        <span class="shop-text">{{ i.text }}{% if i.source %}<small>{{ i.source }}</small>{% endif %}</span>
+        <span class="shop-text">{{ i.text }}{% if i.offers and not i.checked %} <span class="chip offer-chip">{% include "_tag_icon.html" %}Angebot{% if i.offers[0].price %} {{ i.offers[0].price }} €{% endif %}</span>{% endif %}{% if i.source %}<small>{{ i.source }}</small>{% endif %}</span>
       </button>
     </form>
   </li>
