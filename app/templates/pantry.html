@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Was habe ich da? – Essensplaner{% endblock %}
+{% block content %}
+<a href="/ki" class="back">‹ Ideen</a>
+<h1>Was habe ich da?</h1>
+<form method="get" action="/vorrat" class="card form">
+  <label>Deine Zutaten <span class="hint">mit Komma oder Leerzeichen getrennt, z. B. „Kürbis, rote Linsen, Kokosmilch“</span>
+    <textarea name="z" rows="2" autocomplete="off">{{ z }}</textarea></label>
+  <button class="btn-primary">Passende Rezepte finden</button>
+</form>
+{% if terms %}
+  <p class="muted small">Gesucht: {{ terms|join(', ') }}. Salz, Öl, Gewürze, Brühe, Zwiebeln und Knoblauch zählen als vorhanden.</p>
+  {% for m in matches %}{% set r = m.recipe %}
+  <article class="card pantry">
+    <div class="title-row">
+      <a class="pantry-title" href="/rezepte/{{ r.id }}">{{ r.name }}</a>
+      <span class="score {{ 'full' if not m.missing }}">{{ m.have|length }} von {{ m.have|length + m.missing|length }}</span>
+    </div>
+    <p class="small"><span class="have">Hast du: {{ m.have|join(', ') }}</span></p>
+    {% if m.missing %}<p class="small"><span class="missing">Fehlt: {{ m.missing|join(', ') }}</span></p>
+    {% else %}<p class="small have"><strong>Alles da!</strong></p>{% endif %}
+    {% with hits = m.hits %}{% include "_hits.html" %}{% endwith %}
+  </article>
+  {% else %}
+  <p class="empty">Kein Rezept enthält diese Zutaten.</p>
+  {% endfor %}
+  {% if llm_enabled() %}
+  <form method="post" action="/vorrat/ki" class="card form" hx-indicator="#pantry-wait">
+    <input type="hidden" name="z" value="{{ z }}">
+    <p>Lieber etwas Neues? Die KI schlägt Gerichte aus genau diesen Zutaten vor, passend zur Ausschlussliste.</p>
+    <button class="btn-secondary">Neue Ideen mit KI</button>
+    <span id="pantry-wait" class="htmx-indicator small muted">KI denkt nach, das kann bis zu einer Minute dauern …</span>
+  </form>
+  {% endif %}
+{% endif %}
+{% endblock %}

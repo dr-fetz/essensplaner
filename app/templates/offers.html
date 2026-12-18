@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Angebote – Essensplaner{% endblock %}
+{% block content %}
+<a href="/ki" class="back">‹ Ideen</a>
+<h1>Angebote bei denn's</h1>
+<p class="muted">Die Wochenangebote eures Markts, abgeglichen mit euren Rezepten. Was gegen die Ausschlussliste verstößt, ist ausgeblendet.</p>
+<div class="actions">
+  <a class="btn-primary small" href="{{ offers_url() }}" target="_blank" rel="noopener">Alle Angebote ansehen ↗</a>
+  <form method="post" action="/angebote/aktualisieren"><button class="btn-ghost small">Neu laden</button></form>
+</div>
+{% if state.error and not total %}
+<div class="card warn"><p>Die Angebote konnten nicht geladen werden. Über den Link oben kommst du direkt zur Angebotsseite.</p></div>
+{% endif %}
+
+<h2 class="section">Passt zu euren Rezepten</h2>
+{% for m in matches %}
+<article class="card offer">
+  <div class="offer-head">
+    <div>
+      <h3>{{ m.offer.title }}</h3>
+      <p class="small muted">{{ m.offer.subtitle }}{% if m.offer.brand %} · {{ m.offer.brand }}{% endif %} · bis {{ m.offer.valid_to[8:10] }}.{{ m.offer.valid_to[5:7] }}.</p>
+    </div>
+    {% include "_price.html" %}
+  </div>
+  <p class="small">In: {% for r in m.recipes %}<a href="/rezepte/{{ r.id }}">{{ r.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+</article>
+{% else %}
+<p class="empty">{% if total %}Diese Woche passt nichts direkt zu euren Rezepten.{% else %}Noch keine Angebote geladen.{% endif %}</p>
+{% endfor %}
+
+{% if produce %}
+<h2 class="section">Weiteres Obst und Gemüse im Angebot</h2>
+<ul class="offer-list">
+{% for o in produce %}{% set m = {'offer': o} %}
+  <li><span><strong>{{ o.title }}</strong> <span class="small muted">{{ o.subtitle }}</span></span>{% include "_price.html" %}</li>
+{% endfor %}
+</ul>
+<p class="small muted">Tipp: Unter <a href="/vorrat?z={{ produce|map(attribute='title')|join(', ')|urlencode }}">„Was habe ich da?“</a> siehst du, welche Rezepte dazu passen würden.</p>
+{% endif %}
+
+<p class="small muted">{% if fetched %}Stand: {{ fetched.strftime('%d.%m., %H:%M') }} Uhr. {% endif %}Die App lädt die Angebote selbst, ungefähr zweimal am Tag.</p>
+{% endblock %}

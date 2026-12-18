@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Rezepte</h1>
 <form method="get" action="/rezepte" class="search" hx-get="/rezepte" hx-target="#recipe-list" hx-trigger="input changed delay:300ms from:input[name=q], change" hx-push-url="true">
-  <input type="search" name="q" value="{{ q }}" placeholder="Name, Zutat oder Tag" autocomplete="off">
+  <input type="search" name="q" value="{{ q }}" placeholder="Name, Zutat oder Schlagwort" autocomplete="off">
   <div class="filters">
     {% set filters = [('', 'Alle'), ('favoriten', 'Favoriten'), ('suppe', 'Suppen'), ('eintopf', 'Eintöpfe'), ('curry', 'Currys'), ('pfanne', 'Pfanne'), ('ofen', 'Ofen'), ('warm', 'Wärmend'), ('warnungen', 'Mit Hinweisen')] %}
     {% for val, label in filters %}
@@ -12,5 +12,6 @@
   </div>
   <noscript><button class="btn-secondary small">Filtern</button></noscript>
 </form>
+<p class="small"><a href="/vorrat">Was habe ich da? Rezepte nach vorhandenen Zutaten finden ›</a></p>
 <div id="recipe-list">{% include "_recipe_list.html" %}</div>
 {% endblock %}

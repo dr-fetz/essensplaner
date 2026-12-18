@@ -7,6 +7,13 @@
 {% block content %}
 <h1>Wochenplan</h1>
 <p class="muted">Ein warmes Hauptgericht pro Tag, jeweils für 3 Portionen. Jahreszeit: {{ season|capitalize }}.</p>
+{% if offer_matches %}
+<a class="offer-teaser" href="/angebote">
+  <span class="offer-icon" aria-hidden="true">{% include "_tag_icon.html" %}</span>
+  <span><strong>Im Angebot bei denn's:</strong> {% for m in offer_matches[:4] %}{{ m.offer.title }}{{ ', ' if not loop.last }}{% endfor %}{% if offer_matches|length > 4 %} und mehr{% endif %}</span>
+  <span class="chev" aria-hidden="true">›</span>
+</a>
+{% endif %}
 <ol class="days">
 {% for d in days %}{% set e = d.e %}
   <li class="day kind-{{ e.kind }} {{ 'done' if e.status == 'gekocht' }}" id="e{{ e.id }}">
@@ -22,6 +29,7 @@
         <span class="chip th-{{ e.thermal }}">{{ e.thermal }}</span>
         {% if e.minutes %}<span class="chip">{{ e.minutes }} Min.</span>{% endif %}
         {% if e.favorite %}<span class="chip fav-chip">Favorit</span>{% endif %}
+        {% for o in d.offers %}<span class="chip offer-chip" title="{{ o.title }}{% if o.price %} für {{ o.price }} €{% endif %}">{% include "_tag_icon.html" %}{{ o.title }}</span>{% endfor %}
       </div>
       {% with hits = d.hits %}{% include "_hits.html" %}{% endwith %}
     {% elif e.kind == 'reste' %}

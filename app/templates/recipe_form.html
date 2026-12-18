@@ -2,6 +2,14 @@
 {% block content %}
 <a href="{{ '/rezepte/' ~ r.id if r.id else '/rezepte' }}" class="back">‹ Abbrechen</a>
 <h1>{{ title }}</h1>
+{% if adapted %}<p class="muted">Beim Speichern wird das bestehende Rezept durch diese Version ersetzt.</p>{% endif %}
+{% if hits %}
+<div class="card warn">
+  <h3>Noch enthalten</h3>
+  <ul class="hit-list">{% for h in hits %}<li><span class="badge lvl-{{ h.level }}">{{ h.label }}</span> <strong>{{ h.name }}</strong>: „{{ h.line }}“</li>{% endfor %}</ul>
+  <p class="small muted">Du kannst die Zutaten unten direkt ändern{% if not r.id and llm_enabled() %} oder das Rezept speichern und dann „Mit KI passend umschreiben“ nutzen{% endif %}.</p>
+</div>
+{% endif %}
 <form method="post" action="{{ action }}" class="form">
   <label>Name<input name="name" value="{{ r.name }}" required></label>
   <label>Kurzbeschreibung<input name="description" value="{{ r.description }}"></label>
@@ -26,7 +34,7 @@
     {% for s in SEASONS %}<label class="filter"><input type="checkbox" name="seasons" value="{{ s }}" {{ 'checked' if s in r.seasons }}><span>{{ s|capitalize }}</span></label>{% endfor %}
     </div>
   </fieldset>
-  <label>Tags <span class="hint">kommagetrennt, z. B. „Reste gut, Schnell“</span><input name="tags" value="{{ r.tags }}"></label>
+  <label>Schlagwörter <span class="hint">kommagetrennt, z. B. „Reste gut, Schnell“</span><input name="tags" value="{{ r.tags }}"></label>
   <label class="check"><input type="checkbox" name="in_rotation" value="1" {{ 'checked' if r.in_rotation }}> Im automatischen Wochenplan verwenden</label>
   <button class="btn-primary">Speichern</button>
 </form>

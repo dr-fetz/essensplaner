@@ -1,0 +1,1 @@
+<span class="price">{% if m.offer.price %}{{ m.offer.price }} €{% endif %}{% if m.offer.discount %}<span class="discount">−{{ m.offer.discount|replace(' ', '') }}</span>{% endif %}{% if m.offer.app_only %}<span class="small muted">mit App</span>{% endif %}</span>
