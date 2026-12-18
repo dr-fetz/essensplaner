@@ -1,0 +1,11 @@
+services:
+  essensplaner:
+    build: .
+    container_name: essensplaner
+    restart: unless-stopped
+    ports:
+      - "8080:8000"
+    volumes:
+      - ./data:/data
+    env_file:
+      - .env

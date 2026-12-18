@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="/#e{{ entry.id }}" class="back">‹ Zurück zum Plan</a>
+<h1>Gericht für {{ label }}, {{ date.strftime('%d.%m.') }}</h1>
+<form method="get" class="search" hx-boost="false">
+  <input type="search" name="q" value="{{ q }}" placeholder="Rezept suchen" autocomplete="off">
+</form>
+<ul class="list">
+{% for i in items %}{% set r = i.r %}
+  <li class="row">
+    <form method="post" action="/plan/{{ entry.id }}/rezept" class="row-form">
+      <input type="hidden" name="recipe_id" value="{{ r.id }}">
+      <button class="row-btn">
+        <span class="row-title">{% if r.favorite %}♥ {% endif %}{{ r.name }}</span>
+        <span class="row-sub">{{ r.category }} · {{ r.thermal }}{% if r.last_cooked %} · zuletzt {{ r.last_cooked[8:10] }}.{{ r.last_cooked[5:7] }}.{% endif %}</span>
+        {% with hits = i.hits %}{% include "_hits.html" %}{% endwith %}
+      </button>
+    </form>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

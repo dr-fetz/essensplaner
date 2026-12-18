@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ r.name }} – Essensplaner{% endblock %}
+{% block content %}
+<a href="/rezepte" class="back">‹ Alle Rezepte</a>
+<div class="title-row">
+  <h1>{{ r.name }}</h1>
+  {% include "_fav.html" %}
+</div>
+{% if r.description %}<p>{{ r.description }}</p>{% endif %}
+<div class="meta">
+  <span class="chip">{{ r.category }}</span>
+  <span class="chip th-{{ r.thermal }}">{{ r.thermal }}</span>
+  <span class="chip">{{ r.servings }} Portionen</span>
+  {% if r.minutes %}<span class="chip">{{ r.minutes }} Min.</span>{% endif %}
+  <span class="chip">{{ r.seasons.replace(',', ', ') if r.seasons else 'ganzjährig' }}</span>
+  {% for t in r.tags.split(',') if t.strip() %}<span class="chip tag">{{ t.strip() }}</span>{% endfor %}
+</div>
+
+{% if hits %}
+<div class="card warn">
+  <h3>Hinweise</h3>
+  <ul class="hit-list">
+  {% for h in hits %}
+    <li><span class="badge lvl-{{ h.level }}">{{ h.label }}</span> <strong>{{ h.name }}</strong>: „{{ h.line }}“</li>
+  {% endfor %}
+  </ul>
+  {% if hits|selectattr('level', 'ne', 'warnung')|list %}<p class="small muted">Dieses Rezept wird nicht automatisch eingeplant.</p>{% endif %}
+  {% if llm_enabled() %}
+  <form method="post" action="/rezepte/{{ r.id }}/anpassen" hx-indicator="#adapt-wait">
+    <button class="btn-secondary small">Mit KI passend umschreiben</button>
+    <span id="adapt-wait" class="htmx-indicator small muted">KI arbeitet, das kann etwas dauern …</span>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+<section class="card">
+  <h2>Zutaten</h2>
+  <ul class="ingredients">{% for line in r.ingredients.splitlines() %}<li>{{ line }}</li>{% endfor %}</ul>
+</section>
+<section class="card">
+  <h2>Zubereitung</h2>
+  <ol class="steps">{% for line in r.steps.splitlines() %}<li>{{ line }}</li>{% endfor %}</ol>
+</section>
+
+<form method="post" action="/rezepte/{{ r.id }}/einplanen" class="card inline-form">
+  <label>Einplanen für
+    <select name="day">{% for d, label in plan_days %}<option value="{{ d.isoformat() }}">{{ label }}, {{ d.strftime('%d.%m.') }}</option>{% endfor %}</select>
+  </label>
+  <button class="btn-primary small">Einplanen</button>
+</form>
+
+<p class="muted small">{% if r.times_cooked %}{{ r.times_cooked }}× gekocht{% if r.last_cooked %}, zuletzt am {{ r.last_cooked[8:10] }}.{{ r.last_cooked[5:7] }}.{{ r.last_cooked[0:4] }}{% endif %}{% else %}Noch nicht gekocht{% endif %}.
+{% if not r.in_rotation %} Nicht im automatischen Plan.{% endif %}</p>
+
+<div class="actions">
+  <a class="btn-ghost" href="/rezepte/{{ r.id }}/bearbeiten">Bearbeiten</a>
+  <form method="post" action="/rezepte/{{ r.id }}/loeschen" onsubmit="return confirm('Rezept wirklich löschen?')">
+    <button class="btn-ghost danger">Löschen</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block topaction %}<a class="btn-primary small" href="/rezepte/neu">+ Rezept</a>{% endblock %}
+{% block content %}
+<h1>Rezepte</h1>
+<form method="get" action="/rezepte" class="search" hx-get="/rezepte" hx-target="#recipe-list" hx-trigger="input changed delay:300ms from:input[name=q], change" hx-push-url="true">
+  <input type="search" name="q" value="{{ q }}" placeholder="Name, Zutat oder Tag" autocomplete="off">
+  <div class="filters">
+    {% set filters = [('', 'Alle'), ('favoriten', 'Favoriten'), ('suppe', 'Suppen'), ('eintopf', 'Eintöpfe'), ('curry', 'Currys'), ('pfanne', 'Pfanne'), ('ofen', 'Ofen'), ('warm', 'Wärmend'), ('warnungen', 'Mit Hinweisen')] %}
+    {% for val, label in filters %}
+      <label class="filter"><input type="radio" name="f" value="{{ val }}" {{ 'checked' if f == val }}><span>{{ label }}</span></label>
+    {% endfor %}
+  </div>
+  <noscript><button class="btn-secondary small">Filtern</button></noscript>
+</form>
+<div id="recipe-list">{% include "_recipe_list.html" %}</div>
+{% endblock %}

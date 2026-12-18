@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ideen mit KI</h1>
+{% if not llm_enabled() %}
+<div class="card warn">
+  <h3>KI noch nicht verbunden</h3>
+  <p>Trage in der Datei <code>.env</code> die Adresse deines Qwen-Servers ein (<code>LLM_BASE_URL</code> und <code>LLM_MODEL</code>) und starte die App neu. Alles andere funktioniert auch ohne KI.</p>
+</div>
+{% endif %}
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+<form method="post" action="/ki/ideen" class="card form" hx-indicator="#ideas-wait">
+  <h2>Was koche ich?</h2>
+  <label>Zutaten oder Wunsch
+    <textarea name="wish" rows="3" placeholder="z. B. „Kürbis und Linsen, etwas Wärmendes“"></textarea></label>
+  <p class="small muted">Die Vorschläge beachten die Ausschlussliste und die Jahreszeit ({{ season }}). Jeder Vorschlag wird zusätzlich geprüft.</p>
+  <button class="btn-primary" {{ 'disabled' if not llm_enabled() }}>Vorschläge holen</button>
+  <span id="ideas-wait" class="htmx-indicator small muted">KI denkt nach, das kann bis zu einer Minute dauern …</span>
+</form>
+<form method="post" action="/ki/import" class="card form" hx-indicator="#import-wait">
+  <h2>Rezept übernehmen</h2>
+  <label>Link zu einem Rezept<input type="url" name="url" value="{{ url or '' }}" placeholder="https://…"></label>
+  <label>oder Rezepttext einfügen<textarea name="text" rows="6" placeholder="Zutaten und Zubereitung einfach hineinkopieren">{{ text or '' }}</textarea></label>
+  <button class="btn-secondary" {{ 'disabled' if not llm_enabled() }}>Rezept auslesen</button>
+  <span id="import-wait" class="htmx-indicator small muted">KI liest das Rezept …</span>
+</form>
+{% endblock %}

@@ -1,0 +1,15 @@
+<p class="muted small">{{ items|length }} Rezepte</p>
+<ul class="list">
+{% for i in items %}{% set r = i.r %}
+  <li class="row">
+    <a class="row-link" href="/rezepte/{{ r.id }}">
+      <span class="row-title">{{ r.name }}</span>
+      <span class="row-sub">{{ r.category }} · {{ r.thermal }}{% if r.seasons %} · {{ r.seasons.replace(',', ', ') }}{% else %} · ganzjährig{% endif %}{% if not r.in_rotation %} · nicht im Plan{% endif %}</span>
+      {% with hits = i.hits %}{% include "_hits.html" %}{% endwith %}
+    </a>
+    {% include "_fav.html" %}
+  </li>
+{% else %}
+  <li class="empty">Keine Rezepte gefunden.</li>
+{% endfor %}
+</ul>

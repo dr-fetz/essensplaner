@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="/ki" class="back">‹ Neue Anfrage</a>
+<h1>Vorschläge</h1>
+{% if wish %}<p class="muted">Für: „{{ wish }}“</p>{% endif %}
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+{% for i in items %}{% set r = i.r %}
+<article class="card">
+  <h2>{{ r.name }}</h2>
+  {% if r.description %}<p>{{ r.description }}</p>{% endif %}
+  <div class="meta"><span class="chip">{{ r.category }}</span><span class="chip th-{{ r.thermal }}">{{ r.thermal }}</span>{% if r.minutes %}<span class="chip">{{ r.minutes }} Min.</span>{% endif %}</div>
+  {% with hits = i.hits %}{% include "_hits.html" %}{% endwith %}
+  <details><summary>Zutaten und Zubereitung</summary>
+    <ul class="ingredients">{% for z in r.ingredients %}<li>{{ z }}</li>{% endfor %}</ul>
+    <ol class="steps">{% for s in r.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+  </details>
+  <form method="post" action="/ki/uebernehmen"><input type="hidden" name="data" value="{{ i.json }}"><button class="btn-primary small">Als Rezept speichern</button></form>
+</article>
+{% endfor %}
+{% endblock %}

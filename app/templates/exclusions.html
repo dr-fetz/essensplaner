@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ausschlussliste</h1>
+<p class="muted">Jedes Rezept wird gegen diese Liste geprüft. „Tabu“ und „Mag sie nicht“ kommen nicht in den automatischen Plan, „Nur zur Not“ zeigt nur einen Hinweis.</p>
+{% for ex in exclusions %}
+<details class="card ex">
+  <summary>
+    <span class="badge lvl-{{ ex.level }}">{{ LEVEL_LABELS[ex.level] }}</span>
+    <strong>{{ ex.name }}</strong>
+    <span class="small muted">{{ affected[ex.id]|length }} Rezepte betroffen</span>
+  </summary>
+  <form method="post" action="/ausschluss/{{ ex.id }}" class="form">
+    <label>Bezeichnung<input name="name" value="{{ ex.name }}" required></label>
+    <label>Stufe<select name="level">{% for k, v in LEVEL_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if ex.level == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Suchwörter <span class="hint">kommagetrennt, Wortteile reichen („soja“ findet auch „Sojasauce“)</span>
+      <textarea name="keywords" rows="2">{{ ex.keywords }}</textarea></label>
+    <label>Ausnahmen <span class="hint">Zeilen mit diesen Wörtern sind in Ordnung, z. B. „dinkel“</span>
+      <textarea name="exceptions" rows="2">{{ ex.exceptions }}</textarea></label>
+    <label>Notiz<input name="note" value="{{ ex.note }}"></label>
+    {% if affected[ex.id] %}<p class="small">Betroffen: {% for r in affected[ex.id] %}<a href="/rezepte/{{ r.id }}">{{ r.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    <div class="actions">
+      <button class="btn-primary small">Speichern</button>
+      <button class="btn-ghost small danger" formaction="/ausschluss/{{ ex.id }}/loeschen" onclick="return confirm('Eintrag von der Liste nehmen?')">Entfernen</button>
+    </div>
+  </form>
+</details>
+{% endfor %}
+<form method="post" action="/ausschluss" class="card form">
+  <h2>Neuer Eintrag</h2>
+  <label>Bezeichnung<input name="name" placeholder="z. B. Pilze" required></label>
+  <label>Stufe<select name="level">{% for k, v in LEVEL_LABELS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+  <label>Suchwörter <span class="hint">leer = Bezeichnung</span><input name="keywords" placeholder="pilz, champignon, egerling"></label>
+  <label>Ausnahmen<input name="exceptions" placeholder="optional"></label>
+  <button class="btn-primary">Hinzufügen</button>
+</form>
+{% endblock %}

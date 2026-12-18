@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="{{ '/rezepte/' ~ r.id if r.id else '/rezepte' }}" class="back">‹ Abbrechen</a>
+<h1>{{ title }}</h1>
+<form method="post" action="{{ action }}" class="form">
+  <label>Name<input name="name" value="{{ r.name }}" required></label>
+  <label>Kurzbeschreibung<input name="description" value="{{ r.description }}"></label>
+  <label>Zutaten <span class="hint">eine pro Zeile, z. B. „200 g rote Linsen“</span>
+    <textarea name="ingredients" rows="10">{{ r.ingredients }}</textarea></label>
+  <label>Zubereitung <span class="hint">ein Schritt pro Zeile</span>
+    <textarea name="steps" rows="8">{{ r.steps }}</textarea></label>
+  <div class="grid2">
+    <label>Kategorie
+      <input name="category" value="{{ r.category }}" list="cats">
+      <datalist id="cats">{% for c in CATEGORIES %}<option value="{{ c }}">{% endfor %}</datalist>
+    </label>
+    <label>TCM-Wirkung
+      <select name="thermal">{% for t in THERMALS %}<option value="{{ t }}" {{ 'selected' if r.thermal == t }}>{{ t }}</option>{% endfor %}</select>
+    </label>
+    <label>Portionen<input type="number" name="servings" min="1" value="{{ r.servings }}"></label>
+    <label>Minuten<input type="number" name="minutes" min="0" value="{{ r.minutes }}"></label>
+  </div>
+  <fieldset>
+    <legend>Saison <span class="hint">nichts gewählt = ganzjährig</span></legend>
+    <div class="filters">
+    {% for s in SEASONS %}<label class="filter"><input type="checkbox" name="seasons" value="{{ s }}" {{ 'checked' if s in r.seasons }}><span>{{ s|capitalize }}</span></label>{% endfor %}
+    </div>
+  </fieldset>
+  <label>Tags <span class="hint">kommagetrennt, z. B. „Reste gut, Schnell“</span><input name="tags" value="{{ r.tags }}"></label>
+  <label class="check"><input type="checkbox" name="in_rotation" value="1" {{ 'checked' if r.in_rotation }}> Im automatischen Wochenplan verwenden</label>
+  <button class="btn-primary">Speichern</button>
+</form>
+{% endblock %}

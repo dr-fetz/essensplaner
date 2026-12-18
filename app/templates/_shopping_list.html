@@ -1,0 +1,14 @@
+<ul class="shop">
+{% for i in items %}
+  <li class="{{ 'checked' if i.checked }}">
+    <form method="post" action="/einkauf/{{ i.id }}/abhaken" hx-post="/einkauf/{{ i.id }}/abhaken" hx-target="#shopping" hx-swap="innerHTML">
+      <button class="shop-item">
+        <span class="box">{% if i.checked %}✓{% endif %}</span>
+        <span class="shop-text">{{ i.text }}{% if i.source %}<small>{{ i.source }}</small>{% endif %}</span>
+      </button>
+    </form>
+  </li>
+{% else %}
+  <li class="empty">Die Liste ist leer.</li>
+{% endfor %}
+</ul>
